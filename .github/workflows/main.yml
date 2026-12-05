@@ -9,7 +9,7 @@ jobs:
     name: Core unit tests (Linux)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Build and run tests
         run: |
           g++ -std=c++17 -O2 -Wall -Wextra -Icore tests/test_core.cpp -o test_core
@@ -19,18 +19,18 @@ jobs:
     name: Windows VST3
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configure
         run: cmake -B build -A x64
       - name: Build
         run: cmake --build build --config Release --target PsyMotion_VST3 PsyMotionMidi_VST3 --parallel
       - name: Upload PsyMotion (audio FX)
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: PsyMotion-Windows-VST3
           path: build/PsyMotion_artefacts/Release/VST3/
       - name: Upload PsyMotion MIDI
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: PsyMotion-MIDI-Windows-VST3
           path: build/PsyMotionMidi_artefacts/Release/VST3/
@@ -40,11 +40,22 @@ jobs:
         run: |
           Invoke-WebRequest https://github.com/Tracktion/pluginval/releases/latest/download/pluginval_Windows.zip -OutFile pluginval.zip
           Expand-Archive pluginval.zip -DestinationPath pluginval
-          .\pluginval\pluginval.exe --strictness-level 5 --skip-gui-tests --validate-in-process --output-dir pv-logs --validate "build/PsyMotion_artefacts/Release/VST3/PsyMotion.vst3"
-          .\pluginval\pluginval.exe --strictness-level 5 --skip-gui-tests --validate-in-process --output-dir pv-logs --validate "build/PsyMotionMidi_artefacts/Release/VST3/PsyMotion MIDI.vst3"
+          # pluginval.exe is a GUI app on Windows, so PowerShell does not wait for it by default.
+          # Start-Process -Wait runs the two validations one after the other and gives a real exit code.
+          $plugins = @(
+            "build/PsyMotion_artefacts/Release/VST3/PsyMotion.vst3",
+            "build/PsyMotionMidi_artefacts/Release/VST3/PsyMotion MIDI.vst3"
+          )
+          $failed = 0
+          foreach ($p in $plugins) {
+            $pvArgs = "--strictness-level 5 --skip-gui-tests --validate-in-process --output-dir pv-logs --validate `"$p`""
+            $proc = Start-Process -FilePath ".\pluginval\pluginval.exe" -ArgumentList $pvArgs -Wait -PassThru -NoNewWindow
+            if ($proc.ExitCode -eq 0) { Write-Host "PASS: $p" } else { Write-Host "::warning::pluginval FAILED ($($proc.ExitCode)): $p"; $failed++ }
+          }
+          exit $failed
       - name: Upload pluginval logs
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: pluginval-logs
           path: pv-logs/
@@ -54,7 +65,7 @@ jobs:
     name: macOS VST3 + AU (unsigned)
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - name: Configure
         run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
       - name: Build
@@ -63,7 +74,7 @@ jobs:
         run: |
           cd build
           zip -r -y ../PsyMotion-macOS.zip PsyMotion_artefacts/Release/VST3 PsyMotion_artefacts/Release/AU PsyMotionMidi_artefacts/Release/VST3
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v6
         with:
           name: PsyMotion-macOS
           path: PsyMotion-macOS.zip
